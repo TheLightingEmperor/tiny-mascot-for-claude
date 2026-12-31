@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { actOf, progressOf, sceneOf, seasonOf } from '../hooks/acts'
+import { actOf, noteOf, progressOf, sceneOf, seasonOf } from '../hooks/acts'
 
 test('each tool plays the scene that fits it', () => {
   const bash = (c: string) => actOf('Bash', c)
@@ -50,4 +50,10 @@ test('festivals fall on their days', () => {
   expect(on(2027, 12, 25)).toBe('christmas')
   expect(on(2027, 6, 5)).toBe('')
   expect(on(2041, 3, 22)).toBe('')
+})
+
+test('hover notes are short and to the point', () => {
+  expect(noteOf({ file_path: '/a/b/stage.ts' })).toBe('stage.ts')
+  expect(noteOf({ url: 'https://www.example.com/a?b=1' })).toBe('example.com')
+  expect(noteOf({ command: 'x'.repeat(80) }).length).toBe(26)
 })

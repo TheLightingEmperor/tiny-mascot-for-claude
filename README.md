@@ -25,6 +25,7 @@ It draws only in the desktop app's Code tab, and needs a recent version of Claud
 ## What it does
 
 - Each subagent arrives as its own small coloured bot, dressed for its job. It does its work, then carries its page over and leaves. Some come by parachute, and two that finish together high-five.
+- Hover over the mascot or a bot while it works to see what it is doing, such as "Editing: site.ts".
 - Many scenes have two versions that take turns.
 - Jobs of two minutes or more end in fireworks.
 - The clipboard shows the real progress of the task list.

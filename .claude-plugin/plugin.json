@@ -1,6 +1,6 @@
 {
   "name": "tiny-mascot-mod",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A tiny pixel mascot on the Claude Code prompt box that acts out whatever Claude Code is doing",
   "author": {
     "name": "TheLightingEmperor",

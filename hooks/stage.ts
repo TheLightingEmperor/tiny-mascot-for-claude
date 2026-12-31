@@ -19,7 +19,7 @@ const GOLD = '#f2c14e'
 const WOOD = '#b98350'
 const HUES = ['#7fb2e5', '#8fcf7f', '#e6b84f', '#c59be6', '#ea8fa8', '#66cfc2']
 
-export type Actor = { act: Act; at: number; x: number; hue: number; isWalking?: boolean; kind?: Kind; fall?: number }
+export type Actor = { act: Act; at: number; x: number; hue: number; isWalking?: boolean; kind?: Kind; note?: string; fall?: number }
 type Grid = { w: number; h: number; c: (string | undefined)[] }
 
 const grid = (w: number, h: number): Grid => ({ w, h, c: new Array(w * h).fill(undefined) })
@@ -1196,7 +1196,7 @@ const HOLD = 25
 const PAUSE = 20
 
 type Machine = {
-  props: Show; t: number; act: Act; at: number; note: string; queue: Cue[]; label: string; seen: number; demo: number
+  props: Show; t: number; act: Act; at: number; note: string; queue: Cue[]; hover: number | undefined; label: string; labelAt: number; seen: number; demo: number
   demoUntil: number; bots: Map<string, Actor>; born: number; sink: number; clear: number; poke: number; pokes: number; trick: number; more: number; gift: number; takes: Map<Act, number>; season: Season; seasonUntil: number; ghost: Grid | undefined; key: string; drawn: Grid
 }
 const machines = new WeakMap<object, Machine>()
@@ -1262,13 +1262,13 @@ const step = (m: Machine, s: ClientSurface<number>) => {
   }
 
   const crew: Bot[] = isDemo && (m.act === 'delegate' || m.act === 'wait')
-    ? (['read', 'edit', 'bash', 'search'] as const).map((act, i) => ({ id: `demo${i}`, act, kind: (['scout', 'plain', 'planner', 'star'] as const)[i]! }))
+    ? (['read', 'edit', 'bash', 'search'] as const).map((act, i) => ({ id: `demo${i}`, act, note: 'one of the helpers', kind: (['scout', 'plain', 'planner', 'star'] as const)[i]! }))
     : m.props.bots
   const seats = Math.max(0, Math.floor((Math.floor(s.columns / UX) - 42) / SLOT))
   for (const b of crew) {
     const on = m.bots.get(b.id)
     if (on !== undefined) { if (on.act !== b.act) { on.act = b.act; on.at = m.t } }
-    else if (b.act !== 'done') m.bots.set(b.id, { act: b.act, at: m.t, x: -8 - m.bots.size * 6, hue: m.born++, kind: b.kind, fall: m.born % 2 ? 0 : 32 })
+    else if (b.act !== 'done') m.bots.set(b.id, { act: b.act, at: m.t, x: -8 - m.bots.size * 6, hue: m.born++, kind: b.kind, note: b.note, fall: m.born % 2 ? 0 : 32 })
   }
   let seat = 0
   for (const [id, b] of m.bots) {
@@ -1294,8 +1294,12 @@ const step = (m: Machine, s: ClientSurface<number>) => {
 
   m.more = Math.max(0, seat - seats)
 
-  // The demo names each scene.
-  m.label = isDemo ? SAYS[m.act] : ''
+  // What the pointer is on, in words, and nothing at rest; in the demo, each scene's name.
+  const at = m.hover
+  const say = (act: Act, note = '') => (note === '' || note === SOON ? SAYS[act] : `${SAYS[act]}: ${note}`).slice(0, s.columns - 2)
+  const near = at === undefined ? undefined : [...m.bots.values()].find(b => at >= b.x - 1 && at <= b.x + 13)
+  m.label = isDemo ? SAYS[m.act] : at === undefined ? '' : near !== undefined ? say(near.act, near.note) : m.act === 'idle' ? '' : say(m.act, m.note)
+  m.labelAt = !isDemo && near !== undefined ? Math.max(0, Math.min(near.x * UX, s.columns - m.label.length - 2)) : s.columns - m.label.length - 2
 
   // At rest, Claude ducks behind the box when a line of the chat is under it.
   const right = s.columns
@@ -1312,10 +1316,11 @@ const Stage: ClientModule<Show, number> = (props, surface) => {
   if (m === undefined) {
     const beat = props.beats.at(-1)
     const act = beat === undefined || LASTS[beat.act] !== undefined ? 'idle' : beat.act
-    m = { props, t: 0, act, at: 0, note: beat?.note ?? '', queue: [], label: '', seen: beat?.seq ?? 0, demo: props.demo, demoUntil: 0, bots: new Map(), born: 0, sink: 0, clear: 99, poke: -99, pokes: 0, trick: 0, more: 0, gift: -99, takes: new Map(), season: '', seasonUntil: 0, ghost: undefined, key: '', drawn: grid(1, 1) }
+    m = { props, t: 0, act, at: 0, note: beat?.note ?? '', queue: [], hover: undefined, label: '', labelAt: 0, seen: beat?.seq ?? 0, demo: props.demo, demoUntil: 0, bots: new Map(), born: 0, sink: 0, clear: 99, poke: -99, pokes: 0, trick: 0, more: 0, gift: -99, takes: new Map(), season: '', seasonUntil: 0, ghost: undefined, key: '', drawn: grid(1, 1) }
     machines.set(surface, m)
     const mine = m
     surface.onPointer(e => {
+      mine.hover = e.type === 'leave' ? undefined : (e.fine?.x ?? e.x) / UX
       if (e.type !== 'down') return
       mine.poke = mine.t
       if (mine.act !== 'idle') return
@@ -1323,7 +1328,7 @@ const Stage: ClientModule<Show, number> = (props, surface) => {
       mine.at = mine.t
     })
     surface.every(MS, () => {
-      if (!surface.isWindowFocused && mine.act === 'idle' && mine.t - mine.poke > 34 && mine.queue.length === 0 && mine.bots.size === 0) {
+      if (!surface.isWindowFocused && mine.act === 'idle' && mine.hover === undefined && mine.t - mine.poke > 34 && mine.queue.length === 0 && mine.bots.size === 0) {
         if (mine.props.beats.every(b => b.seq <= mine.seen) && mine.props.demo === mine.demo) return
       }
       step(mine, surface)
@@ -1331,7 +1336,7 @@ const Stage: ClientModule<Show, number> = (props, surface) => {
       const H = Math.round(surface.rows / UY)
       const isStill = surface.isMotionReduced
       const next = paint(mine.act, isStill ? 12 : mine.t, isStill ? 14 : mine.t - mine.at, [...mine.bots.values()], W, H, { sink: mine.sink, poke: mine.t - mine.poke, more: mine.more, gift: mine.t - mine.gift, season: mine.t < mine.seasonUntil ? mine.season : mine.props.season, isNight: mine.props.isNight, pokes: mine.pokes, trick: mine.trick, note: mine.note, take: mine.takes.get(mine.act) ?? 0, ghost: isStill ? undefined : mine.ghost })
-      const key = `${next.c.join()}|${mine.label}`
+      const key = `${next.c.join()}|${mine.label}|${Math.round(mine.labelAt)}`
       if (key === mine.key) return
       mine.key = key
       mine.drawn = next
@@ -1357,7 +1362,7 @@ const Stage: ClientModule<Show, number> = (props, surface) => {
       ? []
       : [
           Box({
-            position: 'absolute', top: 0, left: surface.columns - m.label.length - 2, height: 1, paddingX: 1, backgroundColor: DARK,
+            position: 'absolute', top: 0, left: m.labelAt, height: 1, paddingX: 1, backgroundColor: DARK,
             children: Text({ color: PAPER, wrap: 'clip', children: m.label }),
           }),
         ]

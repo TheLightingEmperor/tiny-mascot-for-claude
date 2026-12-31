@@ -42,6 +42,17 @@ export const actOf = (tool: string, command = '', path = ''): Act => {
 export const kindOf = (type: string): Kind =>
   /explore|search|research|fetch|guide/i.test(type) ? 'scout' : /plan|architect|review/i.test(type) ? 'planner' : /gemini/i.test(type) ? 'star' : 'plain'
 
+const text = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '')
+const leaf = (v: unknown): string => text(v).split('/').at(-1) ?? ''
+
+/** A few words on what a call is about, for the hover label. */
+export const noteOf = (input: Readonly<Record<string, unknown>>): string => {
+  const said =
+    text(input.description) || leaf(input.file_path) || text(input.query) || text(input.pattern) ||
+    text(input.url).replace(/^https?:\/\/(www\.)?/, '').split(/[/?#]/)[0] || text(input.skill) || text(input.command)
+  return said.length > 26 ? `${said.slice(0, 25)}…` : said
+}
+
 // What a person may call a scene, and the scene or resting trick it is.
 const NAMES: Readonly<Record<string, string>> = {
   bots: 'delegate', agents: 'delegate', rocket: 'ship', fireworks: 'party', email: 'mail', video: 'film', css: 'paint', snake: 'python',

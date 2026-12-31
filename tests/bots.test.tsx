@@ -168,3 +168,31 @@ test('a festival can be seen by name, and passes', async $ => {
   expect((await colors(ui)).has(LAMP)).toBe(false)
   await ui.unmount()
 })
+
+test('hovering says what is happening now, and nothing at rest', async ($, on) => {
+  on('tool.call', () => ({ result: {} }))
+  on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
+  on('turn.complete', () => ({ text: '' }))
+  const ui = (await $.ui.mount(CELL as never)) as unknown as Stage
+  await ui.resize({ columns: 34, rows: 4 })
+  await ui.advance(300)
+  const label = async () => ((await ui.find({ type: 'Text', in: 'stage' })) as { text?: string } | undefined)?.text
+  const hover = async (x: number) => { await ui.pointer({ type: 'move', x, y: 3 }); await ui.advance(300) }
+  await $.tool.call({ tool: 'Edit', file_path: '/a/site.ts', old_string: 'a', new_string: 'b' } as never)
+  await ui.advance(1500)
+  expect(await label()).toBeUndefined()
+  await hover(30)
+  expect(await label()).toBe('Editing: site.ts')
+  await $.agent.spawn({ subagentType: 'Explore', description: 'Check the logs', prompt: 'x' } as never)
+  await ui.advance(8000)
+  await hover(1)
+  expect(await label()).toBe('Thinking: Check the logs')
+  await ui.pointer({ type: 'leave', x: 1, y: 3 })
+  await ui.advance(300)
+  expect(await label()).toBeUndefined()
+  await $.turn.complete({ turnId: 't', reason: 'answer', answer: 'ok' } as never)
+  await ui.advance(9000)
+  await hover(30)
+  expect(await label()).toBeUndefined()
+  await ui.unmount()
+})

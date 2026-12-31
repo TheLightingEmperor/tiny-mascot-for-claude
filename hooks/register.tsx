@@ -2,10 +2,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Act, Show } from '../types'
-import { actOf, kindOf, progressOf, SCENE_LIST, sceneOf, seasonOf } from './acts'
+import { actOf, kindOf, noteOf, progressOf, SCENE_LIST, sceneOf, seasonOf } from './acts'
 
 const EMPTY: Show = { beats: [], bots: [], demo: 0, reel: '', isOff: false, season: '', isNight: false }
-const show = atom({ plugin: 'tiny-mascot-mod', key: 'show' } as const, EMPTY, { shape: 'show-8' })
+const show = atom({ plugin: 'tiny-mascot-mod', key: 'show' } as const, EMPTY, { shape: 'show-9' })
 
 const WIDTH = 34
 const HEIGHT = 4
@@ -106,7 +106,7 @@ export const register: Register = on => {
       bot($, e.agentId, act)
       return next(e)
     }
-    play($, act, act === 'plan' ? progressOf(input) : '')
+    play($, act, (act === 'plan' ? progressOf(input) : '') || noteOf(input))
     const ran = await next(e)
     if (ran.deny === undefined && ran.isError === true) play($, 'oops')
     else if (act === 'test') play($, 'pass')
@@ -119,7 +119,7 @@ export const register: Register = on => {
     if (id !== undefined) {
       change($, s => ({
         ...s,
-        bots: [...s.bots.filter(b => b.id !== id && b.act !== 'done'), { id, act: 'think' as const, kind: kindOf(e.subagentType ?? '') }].slice(-12),
+        bots: [...s.bots.filter(b => b.id !== id && b.act !== 'done'), { id, act: 'think' as const, kind: kindOf(e.subagentType ?? ''), note: noteOf({ description: e.description ?? '' }) }].slice(-12),
       }))
     }
     return born
