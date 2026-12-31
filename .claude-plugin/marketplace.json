@@ -1,0 +1,14 @@
+{
+  "name": "tiny-mascot",
+  "description": "A tiny pixel mascot on the Claude Code prompt box that acts out whatever Claude Code is doing",
+  "owner": {
+    "name": "TheLightingEmperor"
+  },
+  "plugins": [
+    {
+      "name": "tiny-mascot-mod",
+      "source": "./",
+      "description": "A tiny pixel mascot on the Claude Code prompt box that acts out whatever Claude Code is doing"
+    }
+  ]
+}

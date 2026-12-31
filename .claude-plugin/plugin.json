@@ -1,0 +1,11 @@
+{
+  "name": "tiny-mascot-mod",
+  "version": "0.6.0",
+  "description": "A tiny pixel mascot on the Claude Code prompt box that acts out whatever Claude Code is doing",
+  "author": {
+    "name": "TheLightingEmperor",
+    "url": "https://github.com/TheLightingEmperor"
+  },
+  "repository": "https://github.com/TheLightingEmperor/tiny-mascot-mod",
+  "types": "./types/index.d.ts"
+}
