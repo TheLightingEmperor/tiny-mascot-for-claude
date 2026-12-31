@@ -6,6 +6,6 @@
     "name": "TheLightingEmperor",
     "url": "https://github.com/TheLightingEmperor"
   },
-  "repository": "https://github.com/TheLightingEmperor/tiny-mascot-mod",
+  "repository": "https://github.com/TheLightingEmperor/tiny-mascot-for-claude",
   "types": "./types/index.d.ts"
 }

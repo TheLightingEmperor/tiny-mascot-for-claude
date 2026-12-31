@@ -9,16 +9,16 @@ This is an unofficial fan-made mod. It is not made or endorsed by Anthropic.
 At the prompt of a Claude Code terminal session:
 
 ```
-/plugin install tiny-mascot-mod --marketplace TheLightingEmperor/tiny-mascot-mod
+/plugin install tiny-mascot-mod --marketplace TheLightingEmperor/tiny-mascot-for-claude
 ```
 
 From a shell:
 
 ```bash
-claude plugin install tiny-mascot-mod --marketplace TheLightingEmperor/tiny-mascot-mod
+claude plugin install tiny-mascot-mod --marketplace TheLightingEmperor/tiny-mascot-for-claude
 ```
 
-In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `TheLightingEmperor/tiny-mascot-mod`, then Add plugin.
+In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `TheLightingEmperor/tiny-mascot-for-claude`, then Add plugin.
 
 It draws only in the desktop app's Code tab, and needs a recent version of Claude Code.
 
