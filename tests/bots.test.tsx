@@ -48,8 +48,13 @@ test('the demo reaches its late scenes and then rests', async $ => {
   }
   expect(seenAt.has(HAT)).toBe(true)
   expect(seenAt.has(PRESS)).toBe(true)
-  // At rest again: Claude alone, in two colors.
-  expect((await colors(ui)).size <= 3).toBe(true)
+  // At rest again: Claude alone, in two colors, between its tricks.
+  let isAlone = false
+  for (let i = 0; i < 60 && !isAlone; i++) {
+    await ui.advance(300)
+    isAlone = (await colors(ui)).size <= 3
+  }
+  expect(isAlone).toBe(true)
   await ui.unmount()
 })
 
@@ -182,7 +187,7 @@ test('hovering says what is happening now, and nothing at rest', async ($, on) =
   await ui.advance(1500)
   expect(await label()).toBeUndefined()
   await hover(30)
-  expect(await label()).toBe('Editing: site.ts')
+  expect(await label()).toBe('Editing: site.ts +1 -1')
   await $.agent.spawn({ subagentType: 'Explore', description: 'Check the logs', prompt: 'x' } as never)
   await ui.advance(8000)
   await hover(1)
@@ -194,5 +199,47 @@ test('hovering says what is happening now, and nothing at rest', async ($, on) =
   await ui.advance(9000)
   await hover(30)
   expect(await label()).toBeUndefined()
+  await ui.unmount()
+})
+
+test('tests that pass after failing win a cup, and only then', async ($, on) => {
+  let isError = false
+  on('tool.call', () => ({ result: {}, isError }) as never)
+  const ui = (await $.ui.mount(CELL as never)) as unknown as Stage
+  await ui.resize({ columns: 34, rows: 4 })
+  await ui.advance(300)
+  const CUP = '#fff3c4'
+  const run = async (fails: boolean) => {
+    isError = fails
+    await $.tool.call({ tool: 'Bash', command: 'npm test' } as never)
+    let hasCup = false
+    for (let i = 0; i < 40; i++) { await ui.advance(100); hasCup ||= (await colors(ui)).has(CUP) }
+    return hasCup
+  }
+  expect(await run(false)).toBe(false)
+  expect(await run(true)).toBe(false)
+  expect(await run(false)).toBe(true)
+  expect(await run(false)).toBe(false)
+  await ui.unmount()
+})
+
+test('a bot whose step fails shows it until its next step', async ($, on) => {
+  let isError = true
+  on('tool.call', () => ({ result: {}, isError }) as never)
+  on('agent.spawn', () => ({ model: 'haiku', agentId: 'a1' }))
+  const ui = (await $.ui.mount(CELL as never)) as unknown as Stage
+  await ui.resize({ columns: 34, rows: 4 })
+  await ui.advance(300)
+  const RED = '#e5534b'
+  await $.agent.spawn({ prompt: 'x', description: 'Check the logs' } as never)
+  await ui.advance(8000)
+  expect((await colors(ui)).has(RED)).toBe(false)
+  await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'a1' } as never)
+  const isRed = async () => { let any = false; for (let i = 0; i < 12; i++) { await ui.advance(100); any ||= (await colors(ui)).has(RED) } return any }
+  expect(await isRed()).toBe(true)
+  isError = false
+  await $.tool.call({ tool: 'Grep', pattern: 'x', agentId: 'a1' } as never)
+  await ui.advance(300)
+  expect(await isRed()).toBe(false)
   await ui.unmount()
 })

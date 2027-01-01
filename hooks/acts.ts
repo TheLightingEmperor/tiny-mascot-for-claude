@@ -53,12 +53,25 @@ export const noteOf = (input: Readonly<Record<string, unknown>>): string => {
   return said.length > 26 ? `${said.slice(0, 25)}…` : said
 }
 
+const lines = (v: unknown): string[] => (typeof v !== 'string' || v === '' ? [] : v.replace(/\n$/, '').split('\n'))
+/** An edit's lines added and taken away, less what its two texts share at either end; undefined for any other call. */
+export const sizeOf = (input: Readonly<Record<string, unknown>>): readonly [number, number] | undefined => {
+  const after = lines(input.new_string ?? input.content ?? input.new_source)
+  const before = lines(input.old_string)
+  let same = 0
+  while (same < after.length && same < before.length && after[same] === before[same]) same++
+  let tail = 0
+  while (tail < after.length - same && tail < before.length - same && after.at(-1 - tail) === before.at(-1 - tail)) tail++
+  const size = [after.length - same - tail, before.length - same - tail] as const
+  return size[0] + size[1] === 0 ? undefined : size
+}
+
 // What a person may call a scene, and the scene or resting trick it is.
 const NAMES: Readonly<Record<string, string>> = {
   bots: 'delegate', agents: 'delegate', rocket: 'ship', fireworks: 'party', email: 'mail', video: 'film', css: 'paint', snake: 'python',
-  cat: 'kitten', compacting: 'compact', magic: 'skill', juggling: 'juggle', asleep: 'sleep', terminal: 'bash', xmas: 'christmas', docs: 'notes', image: 'photo', dream: 'sleep', kite: 'kites', pumpkin: 'halloween',
+  cat: 'kitten', compacting: 'compact', magic: 'skill', juggling: 'juggle', asleep: 'sleep', terminal: 'bash', xmas: 'christmas', docs: 'notes', image: 'photo', dream: 'sleep', plant: 'garden', flower: 'garden', kite: 'kites', pumpkin: 'halloween',
 }
-export const TRICKS = ['kitten', 'juggle', 'butterfly', 'stroll', 'sleep', 'newyear', 'kites', 'holi', 'halloween', 'diwali', 'christmas'] as const
+export const TRICKS = ['kitten', 'juggle', 'butterfly', 'stroll', 'garden', 'sleep', 'newyear', 'kites', 'holi', 'halloween', 'diwali', 'christmas'] as const
 const SCENES = [
   'think', 'read', 'search', 'edit', 'paint', 'write', 'bash', 'python', 'test', 'pass', 'git', 'trash', 'table', 'install', 'web', 'browse',
   'plug', 'mail', 'calendar', 'notes', 'photo', 'film', 'ship', 'plan', 'skill', 'delegate', 'wait', 'compact', 'ask', 'oops', 'stop', 'fail', 'done', 'party', ...TRICKS,

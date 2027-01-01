@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { actOf, noteOf, progressOf, sceneOf, seasonOf } from '../hooks/acts'
+import { actOf, noteOf, progressOf, sceneOf, seasonOf, sizeOf } from '../hooks/acts'
 
 test('each tool plays the scene that fits it', () => {
   const bash = (c: string) => actOf('Bash', c)
@@ -56,4 +56,11 @@ test('hover notes are short and to the point', () => {
   expect(noteOf({ file_path: '/a/b/stage.ts' })).toBe('stage.ts')
   expect(noteOf({ url: 'https://www.example.com/a?b=1' })).toBe('example.com')
   expect(noteOf({ command: 'x'.repeat(80) }).length).toBe(26)
+})
+
+test('an edit is sized by the lines it changes', () => {
+  expect(sizeOf({ old_string: 'a\nb\nc', new_string: 'a\nx\ny\nc' })).toEqual([2, 1])
+  expect(sizeOf({ content: 'one\ntwo\n' })).toEqual([2, 0])
+  expect(sizeOf({ old_string: 'a\nb', new_string: '' })).toEqual([0, 2])
+  expect(sizeOf({ command: 'ls' })).toBeUndefined()
 })

@@ -1,6 +1,6 @@
 import type { ClientModule, ClientSurface } from 'claude-code'
 
-import type { Act, Bot, Kind, Season, Show } from '../types'
+import type { Act, Beat, Bot, Kind, Season, Show } from '../types'
 
 // One art pixel is 2 x 2 CSS px. The desktop's cell is about 7.8 x 16 px.
 const UX = 2 / 7.8
@@ -105,6 +105,10 @@ const mini = (g: Grid, b: Actor, floor: number, t: number) => {
       art(g, k, y + 1, ['.B.', 'BWB', '.B.'], { B: BLUE, W: f % 2 ? GREEN : BLUE }); break
     case 'write':
       rect(g, k, y + 1, 4, 5, PAPER); rect(g, k + 1, y + 2 + (f % 3), 2, 1, GREY); break
+    case 'oops':
+      // Its step failed.
+      if (f % 4 < 3) { rect(g, x + 2, top - 9, 2, 4, RED); rect(g, x + 2, top - 4, 2, 1, RED) }
+      break
     default:
       for (let i = 0; i <= f % 3; i++) px(g, x + 1 + i * 2, top - 2, GREY)
   }
@@ -115,14 +119,26 @@ const spark = (g: Grid, x: number, y: number, on: boolean, c = GOLD) => {
   if (on) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) px(g, x + i, y + j, c)
 }
 
-const count = (g: Grid, x: number, y: number, n: number) => {
+/** Small figures: digits, `+` and `-`. */
+const figures = (g: Grid, x: number, y: number, said: string, c: string) => {
   const font: Record<string, string[]> = {
+    '0': ['III', 'I.I', 'I.I', 'I.I', 'III'], '-': ['...', '...', 'III', '...', '...'],
     '+': ['...', '.I.', 'III', '.I.', '...'], '1': ['.I.', 'II.', '.I.', '.I.', 'III'], '2': ['III', '..I', 'III', 'I..', 'III'],
     '3': ['III', '..I', '.II', '..I', 'III'], '4': ['I.I', 'I.I', 'III', '..I', '..I'], '5': ['III', 'I..', 'III', '..I', 'III'],
     '6': ['III', 'I..', 'III', 'I.I', 'III'], '7': ['III', '..I', '..I', '.I.', '.I.'], '8': ['III', 'I.I', 'III', 'I.I', 'III'],
     '9': ['III', 'I.I', 'III', '..I', 'III'],
   }
-  ;[...`+${Math.min(9, n)}`].forEach((k, i) => art(g, x + i * 4, y, font[k]!, { I: GREY }))
+  ;[...said].forEach((k, i) => art(g, x + i * 4, y, font[k]!, { I: c }))
+}
+const count = (g: Grid, x: number, y: number, n: number) => figures(g, x, y, `+${Math.min(9, n)}`, GREY)
+/** What an edit came to, above its page: lines added in green, lines taken away in red. */
+const diffstat = (g: Grid, X: number, y: number, size: readonly [number, number]) => {
+  const plus = size[0] > 0 ? `+${Math.min(999, size[0])}` : ''
+  const minus = size[1] > 0 ? `-${Math.min(999, size[1])}` : ''
+  const gap = plus !== '' && minus !== '' ? 2 : 0
+  const x = X - 2 - (plus.length + minus.length) * 4 - gap
+  figures(g, x, y, plus, GREEN)
+  figures(g, x + plus.length * 4 + gap, y, minus, RED)
 }
 
 /** Acts whose props come up out of the box as the act begins. */
@@ -490,6 +506,222 @@ const second = (g: Grid, act: Act, X: number, F: number, a: number, blink: boole
   }
 }
 
+/** The note on a pass that comes after a failure. */
+const AT_LAST = 'at last'
+
+/** How many ways an act is played, in turn; two for the rest. The commonest have the most. */
+const TAKES: Partial<Record<Act, number>> = { think: 5, test: 4, write: 4, browse: 3, bash: 3, edit: 3 }
+
+/** The third version on, of the acts that have them. */
+const third = (g: Grid, act: Act, take: number, X: number, F: number, a: number, blink: boolean, size: readonly [number, number] | undefined): boolean => {
+  const f = Math.floor(a / 2)
+  const tap = f % 2
+  switch (`${act}${take}`) {
+    case 'think2': {
+      // A row of swinging balls.
+      const s = Math.sin(a / 3.4)
+      claude(g, X, F, { look: s < 0 ? -1 : 0, shut: blink })
+      rect(g, X - 26, F - 19, 21, 1, GREY); rect(g, X - 26, F - 19, 1, 19, GREY); rect(g, X - 6, F - 19, 1, 19, GREY); rect(g, X - 27, F - 1, 23, 1, GREY)
+      for (let i = 0; i < 5; i++) {
+        const q = i === 0 ? Math.min(0, s) : i === 4 ? Math.max(0, s) : 0
+        const x0 = X - 23 + i * 3
+        const bx = x0 + q * 6
+        const by = F - 7 - Math.abs(q) * 3
+        for (let k = 0; k < 11; k++) px(g, x0 + 1 + (bx - x0) * (k / 11), F - 18 + (by - F + 18) * (k / 11), '#6f6b66')
+        rect(g, bx, by, 3, 3, i === 0 || i === 4 ? BODY : '#9aa4b0'); px(g, bx, by, '#dfe6ee')
+      }
+      return true
+    }
+    case 'think3': {
+      // Talking it over with a rubber duck.
+      const c = a % 56
+      const isHeard = c > 36
+      const hop = isHeard && c < 42 ? [0, 2, 3, 3, 2, 0][c - 36]! : 0
+      claude(g, X, F - (isHeard && c > 41 && c < 46 ? 2 : 0), { look: -1, left: isHeard ? -3 : -(Math.floor(a / 3) % 3), shut: blink })
+      art(g, X - 21, F - 8 - hop, ['.....YYY..', '....YYKYOO', '....YYYYO.', 'Y...YYYY..', 'YY.YYYYYY.', 'YYYYWWYYY.', 'YYYYYWYYY.', '.YYYYYYY..'], { Y: GOLD, K: INK, O: '#ef8b3a', W: '#d9a436' })
+      if (!isHeard) {
+        rect(g, X - 11, F - 20, 15, 8, PAPER); rect(g, X + 1, F - 12, 2, 1, PAPER)
+        for (let i = 0; i < 2; i++) for (let k = 0; k < Math.min(11, Math.max(0, c - i * 11)); k++) if (k % 5 !== 4) px(g, X - 9 + k, F - 18 + i * 3, INK)
+      } else {
+        art(g, X + 3, F - 18, ['.YYY.', 'YYWYY', 'YYYYY', '.YYY.', '..G..'], { Y: GOLD, W: '#ffffff', G: GREY })
+        for (const [i, j] of [[0, -20], [10, -20], [-1, -15], [11, -15]] as const) if (c % 4 < 2) px(g, X + i, F + j, GOLD)
+      }
+      return true
+    }
+    case 'think4': {
+      // A crystal ball.
+      claude(g, X, F, { look: -1, left: -2 + tap, right: -1 - tap, shut: blink })
+      const cx = X - 13
+      const cy = F - 11
+      for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) {
+        const r = Math.hypot(i, j)
+        if (r > 8.3) continue
+        const band = Math.floor((Math.atan2(j, i) * 1.9 + r * 0.55 - a / 7) % 6 + 6) % 6
+        px(g, cx + i, cy + j, r > 7.3 ? '#8f7fd0' : band < 2 ? '#c59be6' : band < 4 ? '#7a5cc0' : '#5f94cf')
+      }
+      rect(g, cx - 4, cy - 5, 2, 1, '#ffffff'); px(g, cx - 5, cy - 4, '#ffffff')
+      if (a % 40 > 24) art(g, cx - 2, cy - 2, ['.Y.Y.', 'YYYYY', 'YYYYY', '.YYY.', '..Y..'], { Y: GOLD })
+      rect(g, cx - 5, F - 3, 11, 1, GOLD); rect(g, cx - 6, F - 2, 13, 2, WOOD)
+      return true
+    }
+    case 'test2': {
+      // The strongman's bell at the fair.
+      const c = a % 32
+      const isDown = c >= 9 && c < 15
+      const rise = c < 9 ? 0 : c < 15 ? (c - 9) / 5 : c < 20 ? 1 : Math.max(0, 1 - (c - 20) / 9)
+      claude(g, X, F, { look: -1, left: isDown ? 1 : c < 9 ? -3 : -1, up: rise === 1 ? -1 : 0, shut: blink })
+      rect(g, X - 20, F - 24, 5, 24, WOOD); rect(g, X - 18, F - 23, 1, 21, INK)
+      for (let i = 0; i < 6; i++) rect(g, X - 22, F - 4 - i * 3, 1, 1, [GREEN, GREEN, GOLD, GOLD, RED, RED][i]!)
+      rect(g, X - 20, F - 28, 5, 3, GOLD); rect(g, X - 18, F - 29, 1, 1, GOLD)
+      rect(g, X - 19, F - 4 - rise * 19, 3, 2, RED)
+      rect(g, X - 14, F - 2, 6, 2, GREY)
+      if (isDown) { rect(g, X - 12, F - 6, 5, 4, '#77818c'); rect(g, X - 7, F - 5, 7, 1, WOOD) }
+      else { rect(g, X - 3, F - 19, 5, 4, '#77818c'); rect(g, X - 1, F - 15, 1, 10, WOOD) }
+      if (c >= 14 && c < 21) for (const [i, j] of [[-24, -27], [-11, -27], [-23, -22], [-12, -22]] as const) spark(g, X + i, F + j, c % 2 === 0)
+      return true
+    }
+    case 'test3': {
+      // Under the microscope.
+      const c = a % 48
+      claude(g, X, F, { look: -1, left: -1, shut: blink })
+      const cx = X - 15
+      const cy = F - 11
+      for (let j = -10; j <= 10; j++) for (let i = -10; i <= 10; i++) {
+        const r = Math.hypot(i, j)
+        if (r <= 10.3) px(g, cx + i, cy + j, r > 9 ? '#77818c' : '#cfe3d6')
+      }
+      for (let k = 0; k < 4; k++) {
+        const gx = cx + Math.cos(a / 11 + k * 1.57) * 5
+        const gy = cy + Math.sin(a / 9 + k * 1.57) * 5
+        const c2 = k === 0 ? (c < 30 ? RED : GREEN) : HUES[k]!
+        art(g, gx - 2, gy - 1, tap ? ['.CCC.', 'CKCKC', '.CCC.', 'C...C'] : ['.CCC.', 'CKCKC', '.CCC.', '.C.C.'], { C: c2, K: INK })
+        if (k === 0 && c > 14 && c < 34) for (const [i, j] of [[-4, -3], [4, -3], [-4, 4], [4, 4]] as const) { px(g, gx + i, gy + j, INK); px(g, gx + i * 0.75, gy + j, INK); px(g, gx + i, gy + j * 0.7, INK) }
+      }
+      return true
+    }
+    case 'write2': {
+      // A typewriter.
+      const c = a % 26
+      const line = Math.floor(a / 26) % 4
+      const slide = c < 22 ? Math.floor(c / 2) : 11 - (c - 21) * 2
+      claude(g, X, F, { look: -1, left: tap, shut: blink })
+      const px0 = X - 13 - slide * 0.6
+      rect(g, px0, F - 17 - line * 2, 10, 10 + line * 2, PAPER)
+      for (let i = 0; i <= line; i++) rect(g, px0 + 1, F - 9 - (line - i) * 2, i === line ? Math.min(8, c / 2.6) : 8 - (i % 3), 1, INK)
+      rect(g, px0 - 3, F - 8, 16, 2, '#77818c')
+      rect(g, X - 20, F - 6, 17, 6, '#4f8f96'); rect(g, X - 20, F - 6, 17, 1, '#7fc0c6')
+      for (let i = 0; i < 6; i++) { px(g, X - 18 + i * 2 + 1, F - 4, i === f % 6 ? GOLD : PAPER); px(g, X - 18 + i * 2, F - 2, i === (f + 3) % 6 ? GOLD : PAPER) }
+      if (c > 21) spark(g, X - 23, F - 11, c % 2 === 0)
+      return true
+    }
+    case 'write3': {
+      // A little plane with a banner.
+      const c = (a + 20) % 84
+      const nose = X + 14 - c * 0.95
+      claude(g, X, F, { look: nose < X - 4 ? -1 : 0, up: -1, left: -3 + (Math.floor(a / 3) % 2), shut: blink })
+      const y = F - 21 + Math.round(Math.sin(a / 8) * 1.4)
+      art(g, nose, y, ['....BB..R', '.RRRBBRRR', tap ? 'GRRRRRRR.' : '.RRRRRRR.', tap ? '...WWW...' : 'G..WWW...'], { R: RED, B: '#a9d3f5', G: GREY, W: '#a93a34' })
+      rect(g, nose + 9, y + 2, 4, 1, GREY)
+      for (let i = 0; i < 27; i++) {
+        const by = y - 1 + Math.round(Math.sin(a / 4 - i / 4) * 0.9)
+        rect(g, nose + 13 + i, by, 1, 6, PAPER)
+        if (i > 1 && i < 25 && i % 7 !== 5) { px(g, nose + 13 + i, by + 2, INK); if (i < 19) px(g, nose + 13 + i, by + 4, GREY) }
+      }
+      return true
+    }
+    case 'browse2': {
+      // Flicking through the channels.
+      const c = a % 18
+      const on = Math.floor(a / 18) % 4
+      claude(g, X, F, { look: -1, left: c < 3 ? -2 : -1, shut: blink })
+      rect(g, X - 3, F - 7 + dip, 3, 2, '#4d5560'); px(g, X - 3, F - 7 + dip, c < 3 ? RED : GREY)
+      for (let i = 0; i < 5; i++) { px(g, X - 17 - i, F - 19 - i, GREY); px(g, X - 14 + i, F - 19 - i, GREY) }
+      rect(g, X - 26, F - 18, 20, 16, WOOD); rect(g, X - 24, F - 2, 2, 2, WOOD); rect(g, X - 10, F - 2, 2, 2, WOOD)
+      rect(g, X - 9, F - 15, 2, 2, GOLD); rect(g, X - 9, F - 11, 2, 2, PAPER)
+      const sx = X - 24
+      const sy = F - 16
+      rect(g, sx, sy, 14, 12, INK)
+      if (c < 3) for (let j = 0; j < 12; j++) for (let i = 0; i < 14; i++) { if ((i * 7 + j * 13 + a * 5) % 3 === 0) px(g, sx + i, sy + j, (i + j + a) % 2 ? '#dfe6ee' : GREY) }
+      else if (on === 0) { rect(g, sx, sy, 14, 12, PAPER); rect(g, sx, sy, 14, 2, BLUE); rect(g, sx + 1, sy + 4, 5, 5, HUES[0]!); for (let i = 0; i < 4; i++) rect(g, sx + 7, sy + 4 + i * 2, 6 - (i % 2) * 2, 1, GREY) }
+      else if (on === 1) for (let i = 0; i < 4; i++) { const v = 3 + ((i * 5 + 2) % 7); rect(g, sx + 1 + i * 3, sy + 11 - v, 2, v, HUES[i]!) }
+      else if (on === 2) { rect(g, sx, sy, 14, 12, '#8fb7d6'); art(g, sx + 3, sy + 2, ['G.....G.', 'GG...GG.', 'GGGGGGG.', 'GKGGGKG.', 'GGGPGGG.', '.GGGGG..'], { G: GREY, K: c % 9 < 2 ? GREY : INK, P: '#ea8fa8' }); rect(g, sx, sy + 9, 14, 3, GREEN) }
+      else { rect(g, sx, sy, 14, 12, '#f0a35e'); for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (Math.hypot(i, j) < 3.3) px(g, sx + 7 + i, sy + 6 + j, GOLD); rect(g, sx, sy + 8, 14, 4, '#3f6fb0'); for (let i = 0; i < 3; i++) rect(g, sx + 4 + i + ((f + i) % 2), sy + 9 + i, 5 - i, 1, GOLD) }
+      return true
+    }
+    case 'bash2': {
+      // Clockwork.
+      claude(g, X, F, { look: -1, left: Math.round(Math.sin(a / 3) * 2) - 1, shut: blink })
+      const gear = (cx: number, cy: number, r: number, teeth: number, turn: number, c: string, d: string) => {
+        for (let j = -r - 2; j <= r + 2; j++) for (let i = -r - 2; i <= r + 2; i++) {
+          const q = Math.hypot(i, j)
+          const isTooth = Math.cos((Math.atan2(j, i) + turn) * teeth) > 0
+          if (q <= r + 0.3 || (q <= r + 1.9 && isTooth)) px(g, cx + i, cy + j, q < 1.5 ? INK : q > r - 1.2 ? c : d)
+        }
+      }
+      gear(X - 20, F - 10, 6, 8, a / 9, '#77818c', '#9aa4b0')
+      gear(X - 9, F - 16, 4, 6, -a / 6.75 + 0.4, GOLD, '#d9a436')
+      gear(X - 8, F - 5, 2, 4, -a / 4.5, BODY, '#a85a40')
+      for (let i = 0; i < 2; i++) { const q = (a + i * 11) % 22; if (q < 14) rect(g, X - 27 + q / 4 + i, F - 20 - q / 2.4, q > 7 ? 2 : 3, q > 7 ? 1 : 2, '#a8a49d') }
+      return true
+    }
+    case 'edit2': {
+      // Bricks: green ones laid for lines added, red ones knocked out for lines taken away.
+      const c = a % 60
+      const laid = size === undefined ? 7 : Math.min(12, size[0])
+      const gone = size === undefined ? 2 : Math.min(3, size[1])
+      const now = Math.min(laid, Math.floor(Math.max(0, c - 8) / 3))
+      claude(g, X, F, { look: -1, left: c % 6 < 3 ? -2 : 0, shut: blink })
+      for (let k = 0; k < 15; k++) {
+        const row = Math.floor(k / 3)
+        const bx = X - 25 + (k % 3) * 7 + (row % 2) * 2
+        const by = F - 3 - row * 3
+        if (k < 3) rect(g, bx, by, 6, 2, '#a8623f')
+        else if (k - 3 < now) rect(g, bx, by, 6, 2, k - 3 === now - 1 && c % 4 < 2 ? '#9be0a0' : GREEN)
+      }
+      for (let k = 0; k < gone; k++) if (c < 18) rect(g, X - 20 + k * 6 - c * 0.5, F - 12 - Math.sin((c / 18) * Math.PI) * 7 + c * 0.7, 5, 2, RED)
+      if (now < laid) rect(g, X - 4, F - 8, 3, 1, GREY)
+      if (size !== undefined) diffstat(g, X, F - 24, size)
+      return true
+    }
+    default:
+      return false
+  }
+}
+
+/** A climb with a step for each task, as far up as the list has come. */
+const climb = (g: Grid, X: number, F: number, a: number, blink: boolean, note: string) => {
+  const real = /^(\d+) of (\d+) done$/.exec(note)
+  const total = real === null ? 5 : Math.max(1, Number(real[2]))
+  const done = real === null ? Math.floor((a % 60) / 12) : Number(real[1])
+  const isTop = done >= total
+  claude(g, X, F, { look: -1, up: -1, left: isTop ? -3 : -1, shut: blink })
+  for (let j = 0; j < 20; j++) {
+    const half = Math.floor(j * 0.66) + 1
+    rect(g, X - 16 - half, F - 20 + j, half * 2, 1, j < 5 + ((j * 3) % 2) ? '#dfe9f2' : '#77818c')
+    rect(g, X - 16, F - 20 + j, half, 1, j < 5 ? '#b9c9d8' : '#616b77')
+  }
+  const at = (q: number) => [X - 29 + q * 12.5, F - 1 - q * 19] as const
+  for (let i = 1; i < total; i++) { const [sx, sy] = at(i / total); px(g, sx, sy, i <= done ? GREEN : GOLD) }
+  rect(g, X - 16, F - 27, 1, 7, WOOD)
+  rect(g, X - 15, F - 27 + (isTop ? Math.floor(a / 3) % 2 : 0), 5, 3, isTop ? GREEN : RED)
+  const from = Math.max(0, done - 1)
+  const [cx, cy] = at((from + (done - from) * Math.min(1, a / 14)) / total)
+  const hop = a < 14 && real !== null ? Math.floor(a / 2) % 2 : 0
+  rect(g, cx - 2, cy - 3 - hop, 4, 3, BODY); px(g, cx - 1, cy - 2 - hop, INK); px(g, cx + 1, cy - 2 - hop, INK)
+  if (isTop && a > 12) for (const [i, j] of [[-24, -24], [-7, -22], [-20, -30]] as const) spark(g, X + i, F + j, a % 6 < 3)
+}
+
+/** The tests pass after all: a cup, held high. */
+const comeback = (g: Grid, X: number, F: number, a: number) => {
+  const hop = [0, 2, 4, 5, 4, 2][a % 6]!
+  claude(g, X, F - (a < 24 ? hop : 0), { left: -3, right: -3, shut: a % 6 > 3, up: -1 })
+  const y = F - 19 - (a < 24 ? hop : 0)
+  art(g, X + 1, y, ['.YYYYYYYY.', 'Y.YWYYYY.Y', 'Y.YWYYYY.Y', '.YYYYYYYY.', '...YYYY...', '....YY....', '...YYYY...'], { Y: GOLD, W: '#fff3c4' })
+  if (a > 6) for (let i = 0; i < 16; i++) rect(g, X - 26 + ((i * 11) % 38) + Math.sin(a / 3 + i), F - 27 + (((a - 6) * 0.9 + i * 5) % 26), 1 + (i % 2), 1, HUES[i % 6]!)
+  const mark = a < 7 ? ['R...R', '.R.R.', '..R..', '.R.R.', 'R...R'] : ['.....G', '....GG', 'G..GG.', 'GGGG..', '.GG...']
+  art(g, X - 14, F - 10, mark, { R: RED, G: GREEN })
+}
+
 /** The edge of the box on a festival, behind a resting Claude. */
 const decorate = (g: Grid, X: number, F: number, t: number) => {
   if (season === 'diwali') {
@@ -526,7 +758,7 @@ const decorate = (g: Grid, X: number, F: number, t: number) => {
 
 /** What bots do together: hand a page along, and high-five when two finish at once. */
 const together = (g: Grid, bots: Actor[], F: number, t: number) => {
-  const busy = bots.filter(b => b.act !== 'done' && b.isWalking !== true && b.x >= 0).sort((p, q) => p.x - q.x)
+  const busy = bots.filter(b => b.act !== 'done' && b.act !== 'oops' && b.isWalking !== true && b.x >= 0).sort((p, q) => p.x - q.x)
   if (busy.length > 1) {
     const c = t % 70
     const from = busy[Math.floor(t / 70) % (busy.length - 1)]!
@@ -549,7 +781,7 @@ const pairs = (bots: Actor[]): [Actor, Actor][] => {
   return out
 }
 
-export type Extra = { sink?: number; poke?: number; more?: number; gift?: number; season?: Season; isNight?: boolean; pokes?: number; trick?: number; note?: string; take?: number; ghost?: Grid | undefined }
+export type Extra = { sink?: number; poke?: number; more?: number; gift?: number; season?: Season; isNight?: boolean; pokes?: number; trick?: number; note?: string; take?: number; size?: readonly [number, number]; jobs?: number; ghost?: Grid | undefined }
 
 /**
  * Draws one moment: `t` counts ticks, `a` ticks since the act began. `F` is
@@ -569,7 +801,10 @@ export const paint = (act: Act, t: number, a: number, bots: Actor[], w: number, 
   if (more > 0) count(g, w - 42, F - 8, more)
   dip = LOW.has(act) ? 0 : t % 10 < 3 ? 1 : 0
 
-  if ((extra.take ?? 0) % 2 === 0 || !second(g, act, X, F, a, blink)) switch (act) {
+  const take = (extra.take ?? 0) % (TAKES[act] ?? 2)
+  if (act === 'pass' && extra.note === AT_LAST) comeback(g, X, F, a)
+  else if (act === 'plan' && take === 1) climb(g, X, F, a, blink, extra.note ?? '')
+  else if (take === 0 || !(take === 1 ? second(g, act, X, F, a, blink) : third(g, act, take, X, F, a, blink, extra.size))) switch (act) {
     case 'idle': {
       const trick = (extra.pokes ?? 1) % 4
       if (trick === 2 && poke < 34) {
@@ -644,7 +879,7 @@ export const paint = (act: Act, t: number, a: number, bots: Actor[], w: number, 
       }
       dip = t % 24 < 5 ? 1 : 0
       decorate(g, X, F, t)
-      const c = (((t - (extra.trick ?? 0)) % 700) + 700) % 700
+      const c = (((t - (extra.trick ?? 0)) % 900) + 900) % 900
       if (c > 110 && c < 290) {
         // A kitten visits, sits for a pat, and goes home.
         const d = c - 110
@@ -686,6 +921,28 @@ export const paint = (act: Act, t: number, a: number, bots: Actor[], w: number, 
         const isMoving = c < 560 || c >= 600
         if (isMoving) dip = 0
         claude(g, X - d, F, { look: c < 580 ? -1 : 1, shut: blink, ...(isMoving && { step: Math.floor(t / 2) % 2 }) })
+        break
+      }
+      if (c > 720 && c < 880) {
+        // Waters its plant, which has grown a little with every job finished.
+        const jobs = extra.jobs ?? 0
+        const d = c - 720
+        const isPouring = d > 20 && d < 110
+        claude(g, X, F, { look: -1, left: isPouring ? -1 : 0, shut: d > 125 ? d % 16 < 9 : blink })
+        const tall = Math.min(15, 3 + jobs)
+        const sway = (q: number) => Math.sin(t / 9) * q * q * 1.6
+        for (let i = 0; i < tall; i++) px(g, X - 15 + sway(i / 15), F - 6 - i, GREEN)
+        for (let i = 2; i < tall; i += 3) art(g, X - (i % 2 ? 18 : 14) + sway(i / 15), F - 7 - i, i % 2 ? ['GG.', '.GG'] : ['.GG', 'GG.'], { G: '#6fbf6a' })
+        for (let k = 0; k < Math.min(4, Math.floor(jobs / 3)); k++) {
+          const i = tall - k * 3
+          art(g, X - 17 + sway(i / 15) + [0, 3, -4, 2][k]!, F - 8 - i, ['.C.C.', 'CCYCC', '.C.C.'], { C: HUES[(k * 2 + 4) % 6]!, Y: GOLD })
+        }
+        rect(g, X - 19, F - 6, 9, 2, '#c8714a'); rect(g, X - 18, F - 4, 7, 4, '#b5562f')
+        if (d > 8 && d < 122) {
+          art(g, X - 8, F - (isPouring ? 11 : 8), isPouring ? ['.....BB', 'BB.BBBB', '.BBBBB.', '..BBBB.'] : ['...BBB.', 'B..BBBB', '.BBBBB.', '...BBB.'], { B: BLUE })
+          if (isPouring) for (let i = 0; i < 3; i++) px(g, X - 9 - i * 1.5, F - 10 + ((d + i * 2) % 5), '#8fc4f2')
+        }
+        if (d > 125) spark(g, X - 21, F - 10 - tall / 2, d % 6 < 3)
         break
       }
       const turn = Math.floor(t / 30) % 8
@@ -756,6 +1013,7 @@ export const paint = (act: Act, t: number, a: number, bots: Actor[], w: number, 
     case 'edit': {
       const n = a % 32
       claude(g, X, F, { look: -1, left: tap - 1, shut: blink })
+      if (extra.size !== undefined) diffstat(g, X, F - 21, extra.size)
       rect(g, X - 18, F - 14, 13, 14, PAPER)
       rect(g, X - 16, F - 12, 8, 1, GREY)
       rect(g, X - 16, F - 10, 9, 1, n < 14 ? RED : '#f0b5b1')
@@ -1187,7 +1445,7 @@ const LASTS: Partial<Record<Act, number>> = { done: 36, party: 96, pass: 16, oop
 const SLOT = 15
 
 /** A beat waiting its turn, and when it came. */
-type Cue = { act: Act; note: string; since: number }
+type Cue = Beat & { since: number }
 
 // Moments that are shown soon, and never skipped.
 const URGENT = new Set<Act>(['listen', 'done', 'party', 'pass', 'oops', 'stop', 'fail', 'compact', 'ask'])
@@ -1196,7 +1454,7 @@ const HOLD = 25
 const PAUSE = 20
 
 type Machine = {
-  props: Show; t: number; act: Act; at: number; note: string; queue: Cue[]; hover: number | undefined; label: string; labelAt: number; seen: number; demo: number
+  props: Show; t: number; act: Act; at: number; note: string; size: Beat['size']; queue: Cue[]; hover: number | undefined; label: string; labelAt: number; seen: number; demo: number
   demoUntil: number; bots: Map<string, Actor>; born: number; sink: number; clear: number; poke: number; pokes: number; trick: number; more: number; gift: number; takes: Map<Act, number>; season: Season; seasonUntil: number; ghost: Grid | undefined; key: string; drawn: Grid
 }
 const machines = new WeakMap<object, Machine>()
@@ -1205,12 +1463,20 @@ const isPause = (act: Act) => act === 'think' || act === 'write'
 // The note on a tool still being written out: the call itself may turn out to be another scene.
 const SOON = 'soon'
 
+/** Takes over what a beat says about its act. */
+const tell = (m: Machine, b: Beat) => {
+  m.note = b.note
+  m.size = b.size
+}
 /** Thins what is waiting: no pause that something already followed, no repeat, no long line. */
 const calm = (m: Machine) => {
   // Thought running on into words is one pause, counted from its start.
   for (let i = 1; i < m.queue.length; i++) if (isPause(m.queue[i]!.act) && isPause(m.queue[i - 1]!.act)) m.queue[i]!.since = m.queue[i - 1]!.since
   m.queue = m.queue.filter((c, i) => i === m.queue.length - 1 || (!isPause(c.act) && c.note !== SOON))
-  while (m.queue[0]?.act === m.act && !URGENT.has(m.act)) m.note = m.queue.shift()!.note || m.note
+  while (m.queue[0]?.act === m.act && !URGENT.has(m.act)) {
+    const same = m.queue.shift()!
+    if (same.note !== '') tell(m, same)
+  }
   if (m.queue.length > 2) m.queue = m.queue.filter((c, i) => URGENT.has(c.act) || i >= m.queue.length - 2)
 }
 const isDue = (m: Machine, age: number): boolean => {
@@ -1225,12 +1491,12 @@ const step = (m: Machine, s: ClientSurface<number>) => {
   m.t++
   for (const b of m.props.beats) if (b.seq > m.seen) { m.seen = b.seq; if (m.demoUntil === 0) m.queue.push({ ...b, since: m.t }) }
   const now = m.props.beats.at(-1)
-  if (m.queue.length === 0 && m.demoUntil === 0 && now?.act === m.act) m.note = now.note
+  if (m.queue.length === 0 && m.demoUntil === 0 && now?.act === m.act) tell(m, now)
   if (m.props.demo > m.demo) { 
     m.demo = m.props.demo
     const isSeason = ['newyear', 'kites', 'holi', 'halloween', 'diwali', 'christmas'].includes(m.props.reel)
     if (isSeason) { m.season = m.props.reel as Season; m.seasonUntil = m.t + 105 }
-    const from = isSeason ? 0 : { kitten: 111, juggle: 301, butterfly: 401, stroll: 501, sleep: 0 }[m.props.reel]
+    const from = isSeason ? 0 : { kitten: 111, juggle: 301, butterfly: 401, stroll: 501, garden: 721, sleep: 0 }[m.props.reel]
     if (from !== undefined) {
       m.act = 'idle'
       m.at = m.props.reel === 'sleep' ? m.t - 901 : m.t
@@ -1238,7 +1504,7 @@ const step = (m: Machine, s: ClientSurface<number>) => {
       m.queue = []
       m.demoUntil = 0
     } else {
-      m.queue = ALL.filter(a => m.props.reel === '' || a === m.props.reel).map(act => ({ act, note: '', since: m.t }))
+      m.queue = ALL.filter(a => m.props.reel === '' || a === m.props.reel).map(act => ({ seq: 0, act, note: '', since: m.t }))
       m.demoUntil = 1
       m.at = m.t - 99
     }
@@ -1252,9 +1518,9 @@ const step = (m: Machine, s: ClientSurface<number>) => {
     m.ghost = RISES.has(m.act) && one.act !== m.act ? m.drawn : undefined
     m.takes.set(one.act, (m.takes.get(one.act) ?? -1) + 1)
     m.act = one.act
-    m.note = one.note
+    tell(m, one)
     m.at = m.t
-  } else if (m.queue.length === 0 && age > (LASTS[m.act] ?? (isDemo ? 80 : Infinity))) {
+  } else if (m.queue.length === 0 && age > ((m.note === AT_LAST ? 40 : LASTS[m.act]) ?? (isDemo ? 80 : Infinity))) {
     m.ghost = RISES.has(m.act) ? m.drawn : undefined
     m.act = 'idle'
     m.at = m.t
@@ -1297,8 +1563,9 @@ const step = (m: Machine, s: ClientSurface<number>) => {
   // What the pointer is on, in words, and nothing at rest; in the demo, each scene's name.
   const at = m.hover
   const say = (act: Act, note = '') => (note === '' || note === SOON ? SAYS[act] : `${SAYS[act]}: ${note}`).slice(0, s.columns - 2)
+  const lines = m.act !== 'edit' || m.size === undefined ? '' : `${m.size[0] > 0 ? ` +${m.size[0]}` : ''}${m.size[1] > 0 ? ` -${m.size[1]}` : ''}`
   const near = at === undefined ? undefined : [...m.bots.values()].find(b => at >= b.x - 1 && at <= b.x + 13)
-  m.label = isDemo ? SAYS[m.act] : at === undefined ? '' : near !== undefined ? say(near.act, near.note) : m.act === 'idle' ? '' : say(m.act, m.note)
+  m.label = isDemo ? SAYS[m.act] : at === undefined ? '' : near !== undefined ? say(near.act, near.note) : m.act === 'idle' ? '' : say(m.act, m.note === '' ? '' : m.note + lines)
   m.labelAt = !isDemo && near !== undefined ? Math.max(0, Math.min(near.x * UX, s.columns - m.label.length - 2)) : s.columns - m.label.length - 2
 
   // At rest, Claude ducks behind the box when a line of the chat is under it.
@@ -1316,7 +1583,7 @@ const Stage: ClientModule<Show, number> = (props, surface) => {
   if (m === undefined) {
     const beat = props.beats.at(-1)
     const act = beat === undefined || LASTS[beat.act] !== undefined ? 'idle' : beat.act
-    m = { props, t: 0, act, at: 0, note: beat?.note ?? '', queue: [], hover: undefined, label: '', labelAt: 0, seen: beat?.seq ?? 0, demo: props.demo, demoUntil: 0, bots: new Map(), born: 0, sink: 0, clear: 99, poke: -99, pokes: 0, trick: 0, more: 0, gift: -99, takes: new Map(), season: '', seasonUntil: 0, ghost: undefined, key: '', drawn: grid(1, 1) }
+    m = { props, t: 0, act, at: 0, note: beat?.note ?? '', size: beat?.size, queue: [], hover: undefined, label: '', labelAt: 0, seen: beat?.seq ?? 0, demo: props.demo, demoUntil: 0, bots: new Map(), born: 0, sink: 0, clear: 99, poke: -99, pokes: 0, trick: 0, more: 0, gift: -99, takes: new Map(), season: '', seasonUntil: 0, ghost: undefined, key: '', drawn: grid(1, 1) }
     machines.set(surface, m)
     const mine = m
     surface.onPointer(e => {
@@ -1335,7 +1602,7 @@ const Stage: ClientModule<Show, number> = (props, surface) => {
       const W = Math.max(30, Math.floor(surface.columns / UX))
       const H = Math.round(surface.rows / UY)
       const isStill = surface.isMotionReduced
-      const next = paint(mine.act, isStill ? 12 : mine.t, isStill ? 14 : mine.t - mine.at, [...mine.bots.values()], W, H, { sink: mine.sink, poke: mine.t - mine.poke, more: mine.more, gift: mine.t - mine.gift, season: mine.t < mine.seasonUntil ? mine.season : mine.props.season, isNight: mine.props.isNight, pokes: mine.pokes, trick: mine.trick, note: mine.note, take: mine.takes.get(mine.act) ?? 0, ghost: isStill ? undefined : mine.ghost })
+      const next = paint(mine.act, isStill ? 12 : mine.t, isStill ? 14 : mine.t - mine.at, [...mine.bots.values()], W, H, { sink: mine.sink, poke: mine.t - mine.poke, more: mine.more, gift: mine.t - mine.gift, season: mine.t < mine.seasonUntil ? mine.season : mine.props.season, isNight: mine.props.isNight, pokes: mine.pokes, trick: mine.trick, note: mine.note, take: (mine.takes.get(mine.act) ?? 0) + mine.props.seed, size: mine.size, jobs: mine.props.jobs, ghost: isStill ? undefined : mine.ghost })
       const key = `${next.c.join()}|${mine.label}|${Math.round(mine.labelAt)}`
       if (key === mine.key) return
       mine.key = key

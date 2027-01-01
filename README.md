@@ -26,16 +26,18 @@ It draws only in the desktop app's Code tab, and needs a recent version of Claud
 
 - Each subagent arrives as its own small coloured bot, dressed for its job. It does its work, then carries its page over and leaves. Some come by parachute, and two that finish together high-five.
 - Hover over the mascot or a bot while it works to see what it is doing, such as "Editing: site.ts".
-- Many scenes have two versions that take turns.
+- Scenes have several versions that take turns, up to five for the commonest.
+- Edits show how many lines were really added and removed.
+- Tests that pass after failing win a cup, and a bot whose step fails gets a red "!".
 - Jobs of two minutes or more end in fireworks.
 - The clipboard shows the real progress of the task list.
-- Left alone, it plays with a kitten, juggles, strolls, falls asleep and dreams.
+- Left alone, it plays with a kitten, juggles, strolls, falls asleep and dreams. It also waters a plant that grows with every job finished in the session.
 - It keeps New Year, Makar Sankranti, Holi, Halloween, Diwali and Christmas on their days. Holi and Diwali dates are listed up to 2030 in `hooks/acts.ts`.
 
 ## Commands
 
 - `/tiny-mascot demo` plays every scene
-- `/tiny-mascot kitten` plays one (try `rocket`, `bots`, `fireworks`, `sleep`, `diwali`)
+- `/tiny-mascot kitten` plays one (try `rocket`, `bots`, `fireworks`, `garden`, `sleep`, `diwali`)
 - `/tiny-mascot off` and `/tiny-mascot on` hide and show it
 
 ## Files

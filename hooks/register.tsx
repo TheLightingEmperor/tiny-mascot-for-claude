@@ -1,17 +1,19 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Act, Show } from '../types'
-import { actOf, kindOf, noteOf, progressOf, SCENE_LIST, sceneOf, seasonOf } from './acts'
+import type { Act, Beat, Show } from '../types'
+import { actOf, kindOf, noteOf, progressOf, SCENE_LIST, sceneOf, seasonOf, sizeOf } from './acts'
 
-const EMPTY: Show = { beats: [], bots: [], demo: 0, reel: '', isOff: false, season: '', isNight: false }
-const show = atom({ plugin: 'tiny-mascot-mod', key: 'show' } as const, EMPTY, { shape: 'show-9' })
+const EMPTY: Show = { beats: [], bots: [], demo: 0, reel: '', isOff: false, season: '', isNight: false, seed: 0, jobs: 0 }
+const show = atom({ plugin: 'tiny-mascot-mod', key: 'show' } as const, EMPTY, { shape: 'show-10' })
 
 const WIDTH = 34
 const HEIGHT = 4
 
 let last: Act | undefined
 let startedAt = 0
+// Tests have failed since they last passed.
+let hasFailed = false
 
 // Never awaited by the hooks: the mascot must not slow a turn or fail one.
 const change = ($: EngineInterface, fn: (s: Show) => Show) => {
@@ -19,18 +21,19 @@ const change = ($: EngineInterface, fn: (s: Show) => Show) => {
 }
 // 'soon' marks a tool still being written out (`SOON` in stage.ts): its call is played anew.
 let wasSoon = false
-const play = ($: EngineInterface, act: Act, note = '') => {
+const play = ($: EngineInterface, act: Act, note = '', size?: Beat['size']) => {
+  const more = { note, ...(size !== undefined && { size }) }
   const isCall = wasSoon && note !== 'soon'
   if (act === last && !isCall) {
     // The same scene goes on, about something else.
-    if (note !== '' && note !== 'soon') change($, s => ({ ...s, beats: s.beats.map((b, i) => (i === s.beats.length - 1 ? { ...b, note } : b)) }))
+    if (note !== '' && note !== 'soon') change($, s => ({ ...s, beats: s.beats.map((b, i) => (i === s.beats.length - 1 ? { seq: b.seq, act: b.act, ...more } : b)) }))
     return
   }
   last = act
   wasSoon = note === 'soon'
   change($, s => ({
     ...s,
-    beats: [...s.beats, { seq: (s.beats.at(-1)?.seq ?? 0) + 1, act, note }].slice(-6),
+    beats: [...s.beats, { seq: (s.beats.at(-1)?.seq ?? 0) + 1, act, ...more }].slice(-6),
   }))
 }
 const bot = ($: EngineInterface, id: string, act: Act) =>
@@ -58,7 +61,8 @@ export const register: Register = on => {
       argumentHint: 'demo | kitten | rocket | bots | … | off | on',
     })
     change($, s => ({ ...s, beats: [], bots: [] }))
-    void lookOutside($)
+    // Each session starts its scenes at another version.
+    void lookOutside($).then(now => change($, s => ({ ...s, seed: Math.floor(now / 60_000) % 60 })))
     return next(e)
   })
 
@@ -104,12 +108,20 @@ export const register: Register = on => {
     const input = e as unknown as Record<string, unknown>
     if (e.agentId !== undefined) {
       bot($, e.agentId, act)
-      return next(e)
+      const ran = await next(e)
+      if (ran.deny === undefined && ran.isError === true) bot($, e.agentId, 'oops')
+      return ran
     }
-    play($, act, (act === 'plan' ? progressOf(input) : '') || noteOf(input))
+    play($, act, (act === 'plan' ? progressOf(input) : '') || noteOf(input), act === 'edit' || act === 'paint' ? sizeOf(input) : undefined)
     const ran = await next(e)
-    if (ran.deny === undefined && ran.isError === true) play($, 'oops')
-    else if (act === 'test') play($, 'pass')
+    if (ran.deny === undefined && ran.isError === true) {
+      if (act === 'test') hasFailed = true
+      play($, 'oops')
+    } else if (act === 'test' && ran.deny === undefined) {
+      // `AT_LAST` in stage.ts.
+      play($, 'pass', hasFailed ? 'at last' : '')
+      hasFailed = false
+    }
     return ran
   })
 
@@ -135,6 +147,7 @@ export const register: Register = on => {
     const isLong = startedAt > 0 && now - startedAt > 120_000
     play($, e.reason === 'answer' ? (isLong ? 'party' : 'done') : e.reason === 'aborted' ? 'stop' : 'fail')
     startedAt = 0
+    if (e.reason === 'answer') change($, s => ({ ...s, jobs: s.jobs + 1 }))
     return next(e)
   })
 
